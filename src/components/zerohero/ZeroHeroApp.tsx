@@ -1,7 +1,7 @@
 // Top-level client app shell.
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
 import { Sparkles, BookOpen, Brain, CalendarDays, Settings as SettingsIcon, Home } from "lucide-react";
@@ -22,17 +22,15 @@ export type View =
 
 export function ZeroHeroApp() {
   const [view, setView] = useState<View>({ name: "dashboard" });
-  const [activeTab, setActiveTab] = useState("dashboard");
 
-  // Sync tab with view
-  useEffect(() => {
-    if (view.name === "dashboard") setActiveTab("dashboard");
-    else if (view.name === "subjects") setActiveTab("subjects");
-    else if (view.name === "tutor") setActiveTab("tutor");
-    else if (view.name === "plan") setActiveTab("plan");
-    else if (view.name === "settings") setActiveTab("settings");
-    else if (view.name === "topic") setActiveTab("subjects"); // topic opens within subjects tab
-  }, [view]);
+  // Derive the active tab from the view (no effect needed).
+  const activeTab =
+    view.name === "dashboard" ? "dashboard"
+    : view.name === "subjects" || view.name === "topic" ? "subjects"
+    : view.name === "tutor" ? "tutor"
+    : view.name === "plan" ? "plan"
+    : view.name === "settings" ? "settings"
+    : "dashboard";
 
   const openTopic = useCallback((topicId: string) => {
     setView({ name: "topic", topicId });

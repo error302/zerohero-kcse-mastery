@@ -196,7 +196,6 @@ export async function tutorReply(
       }),
     });
     if (!res.ok) {
-      // eslint-disable-next-line no-console
       console.warn("[ai] provider error", res.status, await res.text().catch(() => ""));
       return socraticHint(question) + "\n\n_(AI provider returned an error — using built-in Socratic hints.)_";
     }
@@ -205,7 +204,6 @@ export async function tutorReply(
     if (text && text.trim()) return text.trim();
     return socraticHint(question);
   } catch (e) {
-    // eslint-disable-next-line no-console
     console.warn("[ai] provider fetch failed", e);
     return socraticHint(question) + "\n\n_(AI unavailable — using built-in Socratic hints.)_";
   }

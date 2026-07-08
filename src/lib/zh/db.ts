@@ -19,9 +19,9 @@ export async function getOrCreateStudent() {
       },
       include: { settings: true, streaks: true },
     });
-    // Seed mastery records for ALL topics as "available" (no prerequisites lockstep yet)
-    await seedInitialMastery(student.id);
   }
+  // Always ensure mastery records exist (idempotent — cheap when already present)
+  await seedInitialMastery(student.id);
   return student;
 }
 

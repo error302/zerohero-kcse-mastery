@@ -45,7 +45,6 @@ if (process.env.NODE_ENV !== "production") {
   for (const t of ALL_TOPICS) {
     for (const p of prerequisiteTopicIds(t.id)) {
       if (!TOPIC_BY_ID[p]) {
-        // eslint-disable-next-line no-console
         console.warn(`[curriculum] Topic ${t.id} has unknown prerequisite: ${p}`);
       }
     }
