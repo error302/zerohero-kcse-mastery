@@ -52,3 +52,14 @@ prompt
 server.log
 # Skills directory
 /skills/
+# ZeroHero-specific exclusions
+.env
+.env.local
+db/
+*.db
+*.db-journal
+research/
+.zscripts/dev.pid
+.zscripts/dev.log
+download/*.png
+upload/
