@@ -1,8 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// ZeroHero KCSE Mastery — Prisma schema
+// Lowest-cost: everything static-bundled, AI optional, SQLite local-only.
 
 generator client {
   provider = "prisma-client-js"
@@ -13,20 +10,202 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+// ───────────────────────────────────────────────────────────
+// Student (single-student laptop install — no auth needed)
+// ───────────────────────────────────────────────────────────
+model Student {
+  id              String   @id @default(cuid())
+  name            String
+  targetGrade     String   @default("A")   // E → A contract target
+  examDate        String?                  // ISO date of KCSE start
+  currentForm     Int      @default(3)     // 1-4
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  mastery         MasteryRecord[]
+  attempts        QuizAttempt[]
+  sessions        StudySession[]
+  notes           Note[]
+  plans           StudyPlan[]
+  streaks         Streak[]
+  settings        Settings?
 }
 
-model Post {
-  id        String   @id @default(cuid())
-  title     String
-  content   String?
-  published Boolean  @default(false)
-  authorId  String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+// ───────────────────────────────────────────────────────────
+// Curriculum (seeded once from /src/lib/curriculum/data.ts)
+// ───────────────────────────────────────────────────────────
+model Subject {
+  id        String   @id                 // "math","chem","bio","ire","hist"
+  name      String
+  emoji     String
+  color     String                       // tailwind-ish hex
+  order     Int
+  topics    Topic[]
+}
+
+model Topic {
+  id            String   @id             // "math-f1-numbers"
+  subjectId     String
+  subject       Subject  @relation(fields: [subjectId], references: [id])
+  form          Int                      // 1-4
+  code          String                   // e.g. "F1.2"
+  title         String
+  summary       String
+  // Prerequisite topic IDs (comma-separated — SQLite has no native array)
+  prerequisites String   @default("")
+  // Mastery threshold (% correct across all attempts on this topic) to unlock dependents
+  masteryThreshold Int  @default(80)
+  estMinutes     Int    @default(30)
+  order          Int    @default(0)
+
+  lessons       Lesson[]
+  questions     Question[]
+  mastery       MasteryRecord[]
+  attempts      QuizAttempt[]
+}
+
+model Lesson {
+  id          String   @id @default(cuid())
+  topicId     String
+  topic       Topic    @relation(fields: [topicId], references: [id])
+  order       Int      @default(0)
+  heading     String
+  body        String   // markdown-ish
+  keyPoints   String   @default("")  // newline-separated
+  examples    String   @default("")  // markdown
+  createdAt   DateTime @default(now())
+}
+
+model Question {
+  id          String   @id @default(cuid())
+  topicId     String
+  topic       Topic    @relation(fields: [topicId], references: [id])
+  type        String   @default("mcq") // mcq | open
+  stem        String
+  options     String   @default("")     // JSON array for mcq
+  answerIndex Int?                       // for mcq
+  answerText  String?                    // for open / model answer
+  explanation String   @default("")      // worked solution
+  difficulty  String   @default("medium") // easy | medium | hard
+  examYear    String?                    // "2022 KCSE" if past-paper
+  tags        String   @default("")
+  createdAt   DateTime @default(now())
+
+  attempts    QuizAttempt[]
+}
+
+// ───────────────────────────────────────────────────────────
+// Mastery + spaced repetition (SM-2)
+// ───────────────────────────────────────────────────────────
+model MasteryRecord {
+  id            String   @id @default(cuid())
+  studentId     String
+  student       Student  @relation(fields: [studentId], references: [id])
+  topicId       String
+  topic         Topic    @relation(fields: [topicId], references: [id])
+
+  // SM-2 fields
+  easeFactor    Float    @default(2.5)
+  intervalDays  Int      @default(0)
+  repetitions   Int      @default(0)
+  nextReviewAt  DateTime @default(now())
+  lastReviewAt  DateTime?
+
+  // mastery score 0-100 (weighted blend of best score, recency, reps)
+  masteryPct    Int      @default(0)
+  // status: locked | available | learning | mastered
+  status        String   @default("available")
+  unlocked      Boolean  @default(true)
+  bestScorePct  Int      @default(0)
+  attemptsCount Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([studentId, topicId])
+}
+
+// ───────────────────────────────────────────────────────────
+// Quiz attempts + study sessions
+// ───────────────────────────────────────────────────────────
+model QuizAttempt {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id])
+  topicId      String
+  topic        Topic    @relation(fields: [topicId], references: [id])
+  questionId   String?
+  question     Question? @relation(fields: [questionId], references: [id])
+  // JSON: [{qId, picked, correct, timeMs}]
+  responses    String   @default("[]")
+  scorePct     Int
+  total        Int
+  correct      Int
+  mode         String   @default("practice") // practice | exam | daily
+  createdAt    DateTime @default(now())
+}
+
+model StudySession {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id])
+  topicId      String?
+  subjectId    String?
+  minutes      Int
+  kind         String   @default("lesson") // lesson | quiz | review | tutor
+  notes        String   @default("")
+  createdAt    DateTime @default(now())
+}
+
+model StudyPlan {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id])
+  date         String   // YYYY-MM-DD
+  items        String   @default("[]") // JSON: [{topicId, kind, minutes, done}]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([studentId, date])
+}
+
+model Note {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id])
+  topicId      String?
+  body         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Streak {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id])
+  date         String   // YYYY-MM-DD
+  minutes      Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@unique([studentId, date])
+}
+
+// ───────────────────────────────────────────────────────────
+// Settings — AI tutor (OPTIONAL, OpenAI-compatible)
+// ───────────────────────────────────────────────────────────
+model Settings {
+  id           String   @id @default(cuid())
+  studentId    String   @unique
+  student      Student  @relation(fields: [studentId], references: [id])
+
+  // AI provider config — empty = OFF (zero cost, static hints engine used)
+  aiBaseUrl    String   @default("")  // e.g. https://integrate.api.nvidia.com/v1
+  aiApiKey     String   @default("")
+  aiModel      String   @default("")  // e.g. "nvidia/llama-3.1-nemotron-70b-instruct"
+  aiEnabled    Boolean  @default(false)
+
+  // Daily goals
+  dailyMinutes Int      @default(60)
+  theme        String   @default("system") // light | dark | system
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
