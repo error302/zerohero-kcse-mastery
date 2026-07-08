@@ -5,6 +5,12 @@ export interface LessonSeed {
   body: string;
   keyPoints?: string;
   examples?: string;
+  // Inline visual cue tokens rendered by the Markdown component:
+  //   ::diagram:atom::         → inline SVG from diagrams.tsx
+  //   ::diagram:plant-cell::   → plant cell SVG
+  //   ::video:YouTubeID:Title:: → embedded YouTube thumbnail + link
+  // Place these on their own line in the body.
+  visuals?: string[];
 }
 
 export interface QuestionSeed {

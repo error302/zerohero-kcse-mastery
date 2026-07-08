@@ -1,6 +1,66 @@
 // Minimal markdown renderer — supports **bold**, *italic*, `code`, line breaks,
-// bullet lists (• or - or 1.), and code blocks. No external deps.
+// bullet lists (• or - or 1.), code blocks, and inline visual tokens:
+//   ::diagram:atom::                  → inline SVG diagram
+//   ::video:YouTubeID:Title::         → embedded YouTube thumbnail + link
+// No external deps.
 import React from "react";
+import { getDiagram } from "./diagrams";
+
+// Wrapper component. Takes the already-resolved diagram component as a prop,
+// so we don't create a component during render (eslint rule).
+function DiagramBlock({
+  Diagram,
+  numericOpts,
+  fallbackId,
+}: {
+  Diagram: React.FC<any> | null;
+  numericOpts: Record<string, unknown>;
+  fallbackId: string;
+}) {
+  if (!Diagram) {
+    return <div className="my-2 text-xs text-amber-600">⚠️ Unknown diagram: {fallbackId}</div>;
+  }
+  return (
+    <div className="my-4 rounded-lg border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-4">
+      <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-2">📊 Diagram</div>
+      <Diagram {...numericOpts} />
+    </div>
+  );
+}
+
+function VideoBlock({ videoId, title }: { videoId: string; title: string }) {
+  return (
+    <div className="my-4 rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
+      <a
+        href={`https://www.youtube.com/watch?v=${videoId}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block group"
+      >
+        <div className="relative">
+          <img
+            src={`https://img.youtube.com/vi/${videoId}/hqdefault.jpg`}
+            alt={title}
+            className="w-full h-44 object-cover"
+            loading="lazy"
+          />
+          <div className="absolute inset-0 bg-black/30 group-hover:bg-black/40 transition flex items-center justify-center">
+            <div className="size-14 rounded-full bg-red-600 grid place-items-center text-white text-2xl shadow-lg">
+              ▶
+            </div>
+          </div>
+        </div>
+        <div className="p-3">
+          <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-0.5">🎥 Watch on YouTube</div>
+          <div className="text-sm font-medium text-slate-800">{title}</div>
+          <div className="text-[11px] text-slate-500 mt-1">
+            Opens in new tab · uses her data when online
+          </div>
+        </div>
+      </a>
+    </div>
+  );
+}
 
 export function Markdown({ text, className = "" }: { text: string; className?: string }) {
   const lines = text.split("\n");
@@ -11,6 +71,41 @@ export function Markdown({ text, className = "" }: { text: string; className?: s
   while (i < lines.length) {
     const line = lines[i];
 
+    // Visual token: ::diagram:id opts::
+    const diagramMatch = line.trim().match(/^::diagram:([a-z-]+):?([a-z0-9\s,.-]*)::$/i);
+    if (diagramMatch) {
+      const id = diagramMatch[1];
+      const optsStr = diagramMatch[2] || "";
+      const opts: Record<string, string> = {};
+      optsStr.split(/\s+/).filter(Boolean).forEach((kv) => {
+        const [k, v] = kv.split("=");
+        if (k && v !== undefined) opts[k] = v;
+      });
+      // Resolve the diagram component OUTSIDE the DiagramBlock render
+      const Diagram = getDiagram(id);
+      const numericOpts: Record<string, unknown> = {};
+      if (opts.protons) numericOpts.protons = parseInt(opts.protons, 10);
+      if (opts.neutrons) numericOpts.neutrons = parseInt(opts.neutrons, 10);
+      if (opts.shells) numericOpts.shells = opts.shells.split(",").map((s) => parseInt(s, 10));
+      if (opts.label) numericOpts.label = opts.label.replace(/_/g, " ");
+      if (opts.electrolyte) numericOpts.electrolyte = opts.electrolyte.replace(/_/g, " ");
+      blocks.push(
+        <DiagramBlock key={key++} Diagram={Diagram} numericOpts={numericOpts} fallbackId={id} />
+      );
+      i++;
+      continue;
+    }
+
+    // Visual token: ::video:YouTubeID:Title::
+    const videoMatch = line.trim().match(/^::video:([A-Za-z0-9_-]{6,}):(.+):?::$/);
+    if (videoMatch) {
+      blocks.push(
+        <VideoBlock key={key++} videoId={videoMatch[1]} title={videoMatch[2].trim()} />
+      );
+      i++;
+      continue;
+    }
+
     // Code block
     if (line.startsWith("```")) {
       const buf: string[] = [];
@@ -19,7 +114,7 @@ export function Markdown({ text, className = "" }: { text: string; className?: s
         buf.push(lines[i]);
         i++;
       }
-      i++; // skip closing ```
+      i++;
       blocks.push(
         <pre key={key++} className="my-2 overflow-x-auto rounded-md bg-slate-900 text-slate-50 p-3 text-sm">
           <code>{buf.join("\n")}</code>
@@ -68,14 +163,15 @@ export function Markdown({ text, className = "" }: { text: string; className?: s
       continue;
     }
 
-    // Plain paragraph (collect consecutive non-empty, non-list, non-code lines)
+    // Plain paragraph
     const para: string[] = [];
     while (
       i < lines.length &&
       lines[i].trim() !== "" &&
       !lines[i].startsWith("```") &&
       !/^[•\-*]\s+/.test(lines[i]) &&
-      !/^\d+\.\s+/.test(lines[i])
+      !/^\d+\.\s+/.test(lines[i]) &&
+      !/^::(diagram|video):/.test(lines[i].trim())
     ) {
       para.push(lines[i]);
       i++;
@@ -91,7 +187,6 @@ export function Markdown({ text, className = "" }: { text: string; className?: s
 }
 
 function InlineMd({ text }: { text: string }) {
-  // Tokenise for **bold**, *italic*, `code`
   const parts: React.ReactNode[] = [];
   const regex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
   let lastIdx = 0;
